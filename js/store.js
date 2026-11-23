@@ -19,6 +19,8 @@ export class Store {
 	}
 
 	static async open() {
+		// best effort storage may be evicted under disk pressure, losing a scan
+		await navigator.storage?.persist?.().catch(() => false);
 		const db = await request(
 			Object.assign(indexedDB.open(DB_NAME, 1), {
 				onupgradeneeded: (ev) => ev.target.result.createObjectStore(STORE, { keyPath: "id", autoIncrement: true }),

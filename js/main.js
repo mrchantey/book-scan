@@ -27,7 +27,9 @@ on("beat", async ({ capture }) => {
 		await store.add(await camera.capture({ mode: settings.get("capture"), quality: settings.get("quality") }));
 	} catch (err) {
 		console.error("capture failed:", err);
-		emit("skipped", { reason: err.message });
+		// a full disk fails every later beat too, so stop rather than beep over lost pages
+		if (err.name === "QuotaExceededError") scheduler.pause();
+		emit("skipped", { reason: err.name === "QuotaExceededError" ? "storage is full, export and clear to continue" : err.message });
 	} finally {
 		capturing = false;
 	}
