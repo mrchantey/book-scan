@@ -1,0 +1,7 @@
+[build]
+# share the beet worktree's build artifacts rather than building beet again here
+target-dir = "../worktrees/beet/misc/beet/target"
+
+[env]
+# a fresh build of beet's deep type graph overflows rustc's default codegen stack
+RUST_MIN_STACK = { value = "1073741824" }

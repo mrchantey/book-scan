@@ -1,0 +1,11 @@
+<!--
+The book scan server: this directory served as static files over https on every
+interface, so a phone on the LAN gets the secure context its camera needs (one
+self-signed certificate warning per device). Loopback http stays served too.
+Run it with `just serve`, see the README.
+-->
+<HttpServer{host:[0,0,0,0]} {(Tls, CallOnReady)}>
+<Router>
+	<ServeBlobs prefix=""/>
+</Router>
+</HttpServer>
