@@ -17,6 +17,10 @@ export class Ui {
 	#el;
 	/** Gallery thumbnails by record id: `{ item, url }`. */
 	#thumbs = new Map();
+	/** The last page id of each exported batch, by batch index, so a batch that changed shows as not exported. */
+	#exported = new Map();
+	/** The batch index being exported, or null. */
+	#exporting = null;
 
 	constructor({ settings, camera, store, scheduler }) {
 		this.#settings = settings;
@@ -36,7 +40,7 @@ export class Ui {
 				"gallery",
 				"open-gallery",
 				"thumbs",
-				"export",
+				"exports",
 				"clear",
 				"viewer",
 				"viewer-image",
@@ -63,7 +67,10 @@ export class Ui {
 		el.retry.addEventListener("click", () => this.#camera.start(this.#settings.get("device")));
 		el["open-settings"].addEventListener("click", () => el.settings.showModal());
 		el["open-gallery"].addEventListener("click", () => el.gallery.showModal());
-		el.export.addEventListener("click", () => this.#export());
+		el.exports.addEventListener("click", (ev) => {
+			const button = ev.target.closest("[data-batch]");
+			if (button) this.#export(Number(button.dataset.batch));
+		});
 		el.clear.addEventListener("click", () => this.#clear());
 		el.thumbs.addEventListener("click", (ev) => {
 			const item = ev.target.closest("[data-id]");
@@ -139,7 +146,13 @@ export class Ui {
 		});
 		on("cleared", () => {
 			for (const id of [...this.#thumbs.keys()]) this.#removeThumb(id);
+			this.#exported.clear();
 			this.#renderCount();
+		});
+		on("settings", ({ key }) => {
+			if (key !== "batch") return;
+			this.#exported.clear();
+			this.#renderExports();
 		});
 		on("skipped", ({ reason }) => this.#setStatus(`Skipped a page: ${reason}.`));
 	}
@@ -173,6 +186,33 @@ export class Ui {
 	#renderCount() {
 		this.#el.count.textContent = this.#store.count;
 		this.#el.undo.disabled = this.#store.count === 0;
+		this.#renderExports();
+	}
+
+	/** One export button per batch, ie `Export 1–100`, marked done once exported. */
+	#renderExports() {
+		const size = this.#settings.get("batch");
+		this.#el.exports.replaceChildren(
+			...this.#batches().map((ids, index) => {
+				const first = index * size + 1;
+				const last = first + ids.length - 1;
+				const button = Object.assign(document.createElement("button"), {
+					className: "primary",
+					textContent: first === last ? `Export ${first}` : `Export ${first}–${last}`,
+					disabled: this.#exporting === index,
+				});
+				button.dataset.batch = index;
+				if (this.#exported.get(index) === ids.at(-1)) button.dataset.done = "";
+				return button;
+			}),
+		);
+	}
+
+	/** The stored page ids in capture order, chunked into `batch` sized exports. */
+	#batches() {
+		const ids = [...this.#thumbs.keys()];
+		const size = this.#settings.get("batch");
+		return Array.from({ length: Math.ceil(ids.length / size) }, (_, index) => ids.slice(index * size, (index + 1) * size));
 	}
 
 	#setStatus(message) {
@@ -206,15 +246,20 @@ export class Ui {
 		this.#el.viewer.showModal();
 	}
 
-	async #export() {
-		const button = this.#el.export;
-		button.disabled = true;
+	/** Export batch `index`, each its own share so no single file grows too large to share. */
+	async #export(index) {
+		const ids = this.#batches()[index];
+		if (!ids) return;
+		this.#exporting = index;
+		this.#renderExports();
 		try {
-			await exportPages(await this.#store.list());
+			const records = await this.#store.list(IDBKeyRange.bound(ids[0], ids.at(-1)));
+			if (await exportPages(records, index * this.#settings.get("batch") + 1)) this.#exported.set(index, ids.at(-1));
 		} catch (err) {
 			this.#setStatus(`Export failed: ${err.message}`);
 		} finally {
-			button.disabled = false;
+			this.#exporting = null;
+			this.#renderExports();
 		}
 	}
 

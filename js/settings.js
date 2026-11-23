@@ -16,6 +16,8 @@ export const DEFAULTS = Object.freeze({
 	visual: true,
 	/** JPEG quality, 0.5 to 1. */
 	quality: 0.92,
+	/** Pages per exported zip, keeping each share small enough for the platform to handle. */
+	batch: 100,
 	/** `frame` grabs the video frame (fast, on the beat), `photo` asks the camera for a full resolution still. */
 	capture: "frame",
 	/** Camera torch, where the camera has one. */
@@ -36,7 +38,11 @@ const LIMITS = {
 	volume: [0, 1],
 	quality: [0.5, 1],
 	zoom: [0, 100],
+	batch: [1, 1000],
 };
+
+/** Numeric settings rounded to whole numbers. */
+const INTEGERS = new Set(["beats", "batch"]);
 
 /**
  * The persisted settings: defaults, overlaid with localStorage, overlaid with
@@ -113,7 +119,7 @@ function sanitize(key, value) {
 			if (!Number.isFinite(num)) return fallback;
 			const [min, max] = LIMITS[key] ?? [-Infinity, Infinity];
 			const clamped = Math.min(max, Math.max(min, num));
-			return key === "beats" ? Math.round(clamped) : clamped;
+			return INTEGERS.has(key) ? Math.round(clamped) : clamped;
 		}
 		default:
 			return String(value);

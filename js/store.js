@@ -1,3 +1,4 @@
+import { crc32 } from "./crc32.js";
 import { emit } from "./events.js";
 
 const DB_NAME = "book-scan";
@@ -7,7 +8,8 @@ const THUMB_WIDTH = 240;
 /**
  * The captured pages, persisted to IndexedDB as they arrive so a refresh or
  * crash mid book loses nothing. Each record is
- * `{ id, blob, thumb, width, height, time }`, ordered by `id`.
+ * `{ id, blob, crc, thumb, width, height, time }`, ordered by `id`, where
+ * `crc` is the blob's crc32, computed at capture so exports never reread it.
  */
 export class Store {
 	#db;
@@ -37,16 +39,17 @@ export class Store {
 
 	/** Store a shot `{ blob, width, height, mode }`, emitting `captured`. */
 	async add({ blob, width, height, mode }) {
-		const record = { blob, thumb: await thumbnail(blob), width, height, time: Date.now() };
+		const crc = crc32(new Uint8Array(await blob.arrayBuffer()));
+		const record = { blob, crc, thumb: await thumbnail(blob), width, height, time: Date.now() };
 		record.id = await request(this.#objects("readwrite").add(record));
 		this.#count += 1;
 		emit("captured", { id: record.id, index: this.#count, width, height, mime: blob.type, mode });
 		return record;
 	}
 
-	/** Every stored page, oldest first. */
-	async list() {
-		return request(this.#objects().getAll());
+	/** Every stored page oldest first, or those with ids in `range`, an `IDBKeyRange`. */
+	async list(range) {
+		return request(this.#objects().getAll(range));
 	}
 
 	/** The page `id`, or undefined. */

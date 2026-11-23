@@ -1,3 +1,4 @@
+import { crc32 } from "./crc32.js";
 import { emit } from "./events.js";
 
 /** The zip `version needed` field and the general purpose flag marking utf-8 names. */
@@ -6,10 +7,15 @@ const UTF8_FLAG = 0x0800;
 /** Without zip64, sizes and offsets are 32 bit. */
 const MAX_ZIP_BYTES = 0xffffffff;
 
-/** Export stored pages as `book-scan-<date>.zip`, shared where the platform can share files, otherwise downloaded. */
-export async function exportPages(records) {
-	const name = `book-scan-${new Date().toISOString().slice(0, 10)}.zip`;
-	const file = new File([await zip(pageFiles(records))], name, { type: "application/zip" });
+/**
+ * Export `records` as `book-scan-<date>-<first>-<last>.zip`, where `first`
+ * is the 1 based page number of `records[0]`. Shared where the platform can
+ * share files, otherwise downloaded. Resolves false if the share was dismissed.
+ */
+export async function exportPages(records, first = 1) {
+	const last = first + records.length - 1;
+	const name = `book-scan-${new Date().toISOString().slice(0, 10)}-${pad(first)}-${pad(last)}.zip`;
+	const file = new File([await zip(pageFiles(records, first))], name, { type: "application/zip" });
 	let method = "download";
 	if (navigator.canShare?.({ files: [file] })) {
 		try {
@@ -17,23 +23,33 @@ export async function exportPages(records) {
 			method = "share";
 		} catch (err) {
 			// a dismissed share sheet is the user's choice, anything else falls back
-			if (err.name === "AbortError") return;
+			if (err.name === "AbortError") return false;
 			download(file);
 		}
 	} else {
 		download(file);
 	}
-	emit("exported", { name, size: file.size, method });
-}
-
-/** Name each page `page-0001.jpg` onward, in capture order. */
-export function pageFiles(records) {
-	return records.map((record, i) => ({ name: `page-${String(i + 1).padStart(4, "0")}.jpg`, blob: record.blob }));
+	emit("exported", { name, size: file.size, method, first, last });
+	return true;
 }
 
 /**
- * A stored (uncompressed) zip of `files` `{ name, blob }`: the pages are
- * already compressed images, so deflating them would only cost time.
+ * Name each page `page-0001.jpg` onward in capture order, numbering from
+ * `first` so every batch unzips into one folder without clashes.
+ */
+export function pageFiles(records, first = 1) {
+	return records.map((record, i) => ({ name: `page-${pad(first + i)}.jpg`, blob: record.blob, crc: record.crc }));
+}
+
+/** A page number padded to four digits. */
+function pad(page) {
+	return String(page).padStart(4, "0");
+}
+
+/**
+ * A stored (uncompressed) zip of `files` `{ name, blob, crc? }`: the pages are
+ * already compressed images, so deflating them would only cost time. A `crc`
+ * computed at capture skips reading the blob, the slow part of a large export.
  */
 export async function zip(files) {
 	const encoder = new TextEncoder();
@@ -41,9 +57,9 @@ export async function zip(files) {
 	const parts = [];
 	const central = [];
 	let offset = 0;
-	for (const { name, blob } of files) {
+	for (const { name, blob, crc: known } of files) {
 		const nameBytes = encoder.encode(name);
-		const crc = crc32(new Uint8Array(await blob.arrayBuffer()));
+		const crc = known ?? crc32(new Uint8Array(await blob.arrayBuffer()));
 		const fields = { crc, size: blob.size, time, date, nameBytes };
 		parts.push(localHeader(fields), blob);
 		central.push(centralHeader({ ...fields, offset }));
@@ -107,18 +123,6 @@ function dosDateTime(now) {
 		time: (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1),
 		date: ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate(),
 	};
-}
-
-const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-	let crc = n;
-	for (let k = 0; k < 8; k++) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
-	return crc >>> 0;
-});
-
-export function crc32(bytes) {
-	let crc = 0xffffffff;
-	for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-	return (crc ^ 0xffffffff) >>> 0;
 }
 
 function download(file) {
