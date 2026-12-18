@@ -6,7 +6,7 @@ publish = false
 description = "Browser tests for the book scan web app"
 
 [dependencies]
-beet = { path = "../worktrees/beet/misc/beet", features = [
+beet = { path = "../beet", features = [
 	"router",
 	"http_server",
 	"fs",
