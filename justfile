@@ -1,5 +1,5 @@
-# the beet worktree this project builds against
-beet := "../worktrees/beet/misc/beet"
+# the beet checkout this project builds against
+beet := "../beet"
 
 # serve the app over https on every interface, for a phone on the LAN
 serve:

@@ -6,7 +6,7 @@ It is a single static page (`index.html` plus ES modules in `js/`) with no build
 
 ## Quick start
 
-1. Serve it from this directory: `just serve`. This builds beet-cli from a [beet](https://github.com/mrchantey/beet) checkout at `../worktrees/beet/misc/beet` (the `beet` path in the `justfile`), and the first run takes a while.
+1. Serve it from this directory: `just serve`. This builds beet-cli from a [beet](https://github.com/mrchantey/beet) checkout beside this one, `../beet` (the `beet` path in the `justfile`), and the first run takes a while.
 2. On the phone, on the same network, open `https://<this machine's LAN ip>:8337`. The certificate is self-signed, so accept the one-time warning: the camera only works in a secure context. Beet caches the certificate in `~/.config/beet/cache/tls`, so the exception survives restarts.
 3. Allow camera access, mount the phone above the book, and tap **Start**.
 4. After the lead-in countdown, turn the page right after each boop (the green flash).
@@ -76,7 +76,7 @@ The Rust crate in this directory is a browser test suite over beet's webdriver: 
 just test
 ```
 
-Tests observe only the app's events and DOM, see `src/lib.rs` for the harness. The crate depends on beet by path and shares the beet worktree's `target` dir (`.cargo/config.toml`) to reuse its build.
+Tests observe only the app's events and DOM, see `src/lib.rs` for the harness. The crate depends on beet by path and shares its `target` dir (`.cargo/config.toml`) to reuse its build.
 
 ## Limitations
 

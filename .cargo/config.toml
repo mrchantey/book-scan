@@ -1,6 +1,6 @@
 [build]
-# share the beet worktree's build artifacts rather than building beet again here
-target-dir = "../worktrees/beet/misc/beet/target"
+# share the build artifacts of the beet beside this repo rather than building beet again here
+target-dir = "../beet/target"
 
 [env]
 # a fresh build of beet's deep type graph overflows rustc's default codegen stack

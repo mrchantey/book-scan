@@ -8,7 +8,7 @@ This is an enormous task and it is expected to take a long time. Every item in e
 
 ## Context
 
-1. The beet worktree lives at `../worktrees/beet/misc/beet`, a sibling of this repo. The crate depends on it by path, so the webdriver API can be changed in place when the app needs something it lacks. Upstream changes follow beet's conventions (its `CLAUDE.md`), get their own tests in beet, and must not break beet's existing webdriver tests.
+1. The beet checkout lives at `../beet`, a sibling of this repo. The crate depends on it by path, so the webdriver API can be changed in place when the app needs something it lacks. Upstream changes follow beet's conventions (its `CLAUDE.md`), get their own tests in beet, and must not break beet's existing webdriver tests.
 2. Relevant beet surface, already verified to exist:
 	- `beet::net::prelude::webdriver::{Browser, Page, PageHarness, NewSessionOptions, Client}`, see `crates/beet_net/src/webdriver/`.
 	- `PageHarness::serve(plugins, bundle)` serves a bundle on a port 0 listener and opens a headless browser beside it; `goto`, `find`, `try_find`, `evaluate`, `evaluate_value` (awaits promises), `console()` collector, `screenshot()`.
@@ -21,7 +21,7 @@ This is an enormous task and it is expected to take a long time. Every item in e
 ## Decisions
 
 5. **Serving**: existing beet machinery only, no bespoke static handler. `main.bsx` declares `<HttpServer{host:[0,0,0,0]} {(Tls, CallOnReady)}>` over a `<Router>` with a root `<ServeBlobs prefix=""/>`, run by beet-cli built with `secure` (`just serve`). Tests serve the same router through `PageHarness`.
-6. **Build artifacts**: the crate shares the beet worktree's `target` dir (`.cargo/config.toml`) and mirrors its profiles, so beet builds once.
+6. **Build artifacts**: the crate shares the beet checkout's `target` dir (`.cargo/config.toml`) and mirrors its profiles, so beet builds once.
 7. **Platform**: Android Chrome first; iOS only has to not break.
 8. **Framework**: plain ES modules, no Solid: the control flow is one scheduler and an event bus, and no dependencies keeps the app offline capable with no build step.
 
@@ -79,8 +79,8 @@ book-scan/
 │   ├── export.js      stored zip writer, web share, download
 │   ├── wake.js        screen wake lock
 │   └── ui.js          controls, keys, settings form, gallery, status
-├── Cargo.toml         path dependency on the beet worktree
-├── .cargo/config.toml shares the beet worktree target dir
+├── Cargo.toml         path dependency on the beet checkout
+├── .cargo/config.toml shares the beet checkout's target dir
 ├── src/lib.rs         the BookScan harness, fake camera video
 └── tests/browser/     one harness = false binary, a module per feature area
 ```
@@ -96,7 +96,7 @@ book-scan/
 
 ## Phase 2: Crate Scaffold
 
-- [x] 2.1 `Cargo.toml`: package `book-scan`, edition 2024, `beet = { path = "../worktrees/beet/misc/beet", features = ["router", "http_server", "fs", "testing", "webdriver"] }` (trim to what is actually needed), `harness = false` test targets.
+- [x] 2.1 `Cargo.toml`: package `book-scan`, edition 2024, `beet = { path = "../beet", features = ["router", "http_server", "fs", "testing", "webdriver"] }` (trim to what is actually needed), `harness = false` test targets.
 - [x] 2.2 `src/lib.rs`: the shared harness every test reuses, ie `BookScan::serve(query: &str) -> Result<PageHarness>` serving this directory with the fake camera flags and navigating to `/?{query}`, plus a console collector that fails the test on any console error.
 - [x] 2.3 `src/lib.rs`: a y4m fixture writer generating a short looping video where each "page" is a distinct solid colour, fed to chrome via `--use-file-for-fake-video-capture`, so captures can be verified against known content.
 - [x] 2.4 A smoke test: serve, load, no console errors, title correct. Confirms the whole rig before any app code exists beyond a stub `index.html`.

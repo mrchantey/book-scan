@@ -15,7 +15,6 @@ beet = { path = "../beet", features = [
 	"testing",
 	"webdriver",
 ] }
-serde_json = "1"
 
 [dev-dependencies]
 zip = { version = "2", default-features = false }

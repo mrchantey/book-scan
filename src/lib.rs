@@ -7,8 +7,6 @@
 
 use beet::net::prelude::webdriver::*;
 use beet::prelude::*;
-// beet's prelude carries its own `Value`; the webdriver speaks json
-use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -103,16 +101,14 @@ impl BookScan {
 	/// Every recorded event of `kind`, oldest first, each its detail plus
 	/// `type` and `time` (`performance.now()` milliseconds).
 	pub async fn events(&self, kind: &str) -> Result<Vec<Value>> {
-		let events = self
-			.page
-			.evaluate_value(&format!(
+		self.page
+			.evaluate(&format!(
 				"window.__bookscan.filter(ev => ev.type === {kind:?})"
 			))
-			.await?;
-		events
-			.as_array()
+			.await?
+			.as_list()
 			.cloned()
-			.ok_or_else(|| bevyhow!("recorded events are not an array"))
+			.map_err(|err| bevyhow!("recorded events: {err}"))
 	}
 
 	/// Wait until at least `count` events of `kind` were recorded, returning them all.
@@ -146,22 +142,22 @@ impl BookScan {
 	/// Evaluate `expression` and return its value as a string.
 	pub async fn eval_string(&self, expression: &str) -> Result<String> {
 		self.page
-			.evaluate_value(expression)
+			.evaluate(expression)
 			.await?
 			.as_str()
 			.map(str::to_string)
-			.ok_or_else(|| bevyhow!("`{expression}` is not a string"))
+			.map_err(|err| bevyhow!("`{expression}`: {err}"))
 	}
 
 	/// The boolean dom property `name` of the first `selector` match, ie `hidden`.
 	pub async fn flag(&self, selector: &str, name: &str) -> Result<bool> {
 		self.page
-			.evaluate_value(&format!(
+			.evaluate(&format!(
 				"document.querySelector({selector:?})[{name:?}]"
 			))
 			.await?
 			.as_bool()
-			.ok_or_else(|| bevyhow!("`{selector}`.{name} is not a boolean"))
+			.map_err(|err| bevyhow!("`{selector}`.{name}: {err}"))
 	}
 
 	/// The `data-state` the app mirrors onto `<body>`.
@@ -188,7 +184,7 @@ impl BookScan {
 	pub async fn stored_colors(&self) -> Result<Vec<[u8; 3]>> {
 		let colors = self
 			.page
-			.evaluate_value(
+			.evaluate(
 				r#"(async () => {
 				const { Store } = await import("/js/store.js");
 				const records = await (await Store.open()).list();
@@ -208,7 +204,7 @@ impl BookScan {
 			})()"#,
 			)
 			.await?;
-		serde_json::from_value(colors).map_err(|err| bevyhow!("colors: {err}"))
+		colors.into_serde().map_err(|err| bevyhow!("colors: {err}"))
 	}
 
 	/// Close the browser and server, failing on any console error the page logged.
@@ -252,6 +248,7 @@ fn app_router() -> Result<impl Bundle> {
 		ServeBlobs {
 			prefix: default(),
 			cache: default(),
+			write: false,
 		}
 		.into_snippet_bundle()
 	])
@@ -260,7 +257,8 @@ fn app_router() -> Result<impl Bundle> {
 
 /// Records every `bookscan:*` event into `window.__bookscan`.
 fn recorder_script() -> String {
-	let types = serde_json::to_string(EVENT_TYPES).unwrap();
+	let types =
+		Value::new_list(EVENT_TYPES.iter().copied()).to_json_string();
 	format!(
 		"window.__bookscan = [];
 		for (const type of {types}) {{

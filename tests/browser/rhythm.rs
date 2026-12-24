@@ -37,7 +37,7 @@ async fn single_beat_captures_every_beat() {
 		.await
 		.unwrap()
 		.iter()
-		.all(|beat| beat["capture"].as_bool() == Some(true))
+		.all(|beat| beat["capture"] == Value::Bool(true))
 		.xpect_true();
 	scan.kill().await.unwrap();
 }
@@ -54,7 +54,7 @@ async fn captures_on_the_interval() {
 		.await
 		.unwrap()
 		.into_iter()
-		.filter(|beat| beat["capture"].as_bool() == Some(true))
+		.filter(|beat| beat["capture"] == Value::Bool(true))
 		.map(|beat| beat["time"].as_f64().unwrap())
 		.collect::<Vec<_>>();
 	for pair in times.windows(2) {

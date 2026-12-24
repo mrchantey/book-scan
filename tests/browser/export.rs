@@ -10,7 +10,7 @@ async fn zip_and_pages(
 	files: &str,
 ) -> (Vec<u8>, Vec<Vec<u8>>) {
 	let value = scan
-		.evaluate_value(&format!(
+		.evaluate(&format!(
 			r#"(async () => {{
 			const {{ Store }} = await import("/js/store.js");
 			const {{ zip, pageFiles }} = await import("/js/export.js");
@@ -26,8 +26,8 @@ async fn zip_and_pages(
 		.await
 		.unwrap();
 	(
-		serde_json::from_value(value["zip"].clone()).unwrap(),
-		serde_json::from_value(value["pages"].clone()).unwrap(),
+		value["zip"].clone().into_serde().unwrap(),
+		value["pages"].clone().into_serde().unwrap(),
 	)
 }
 
@@ -101,11 +101,11 @@ async fn exports_in_batches() {
 		.xpect_starts_with("book-scan-")
 		.xpect_ends_with("-0003-0003.zip");
 	exported[0]["size"].as_u64().unwrap().xpect_greater_than(0);
-	scan.evaluate_value(&format!(
+	scan.evaluate(&format!(
 		"'done' in document.querySelector({last:?}).dataset"
 	))
 	.await
 	.unwrap()
-	.xpect_eq(serde_json::Value::Bool(true));
+	.xpect_eq(Value::Bool(true));
 	scan.kill().await.unwrap();
 }
