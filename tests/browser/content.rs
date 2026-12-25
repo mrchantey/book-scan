@@ -8,7 +8,7 @@ async fn captures_real_pages(mode: &str) {
 		.await
 		.unwrap();
 	let captured = scan.scan(6).await.unwrap();
-	scan.click("#stop").await.unwrap();
+	scan.stop().await.unwrap();
 	for page in &captured {
 		page["mode"].as_str().unwrap().xpect_eq(mode);
 		page["mime"].as_str().unwrap().xpect_eq("image/jpeg");

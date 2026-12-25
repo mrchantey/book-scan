@@ -11,8 +11,7 @@ async fn pauses_resumes_and_stops() {
 	let scan = BookScan::visit(FAST).await.unwrap();
 	scan.scan(2).await.unwrap();
 
-	scan.click("#start").await.unwrap();
-	scan.state().await.unwrap().xpect_eq("paused");
+	scan.pause().await.unwrap();
 	scan.find("#start").await.xpect_text("Resume").await;
 	let paused_at = scan.events("captured").await.unwrap().len();
 	time_ext::sleep(QUIET).await;
@@ -26,8 +25,7 @@ async fn pauses_resumes_and_stops() {
 	scan.state().await.unwrap().xpect_eq("running");
 	scan.await_events("captured", paused_at + 2).await.unwrap();
 
-	scan.click("#stop").await.unwrap();
-	scan.state().await.unwrap().xpect_eq("idle");
+	scan.stop().await.unwrap();
 	scan.find("#start").await.xpect_text("Start").await;
 	scan.flag("#cue", "hidden").await.unwrap().xpect_true();
 	scan.kill().await.unwrap();
@@ -37,8 +35,9 @@ async fn pauses_resumes_and_stops() {
 #[beet::test(timeout_ms = 60_000)]
 async fn undoes_last_page() {
 	let scan = BookScan::visit(FAST).await.unwrap();
-	let captured = scan.scan(3).await.unwrap();
-	scan.click("#stop").await.unwrap();
+	scan.scan(3).await.unwrap();
+	scan.stop().await.unwrap();
+	let captured = scan.events("captured").await.unwrap();
 	let pages = scan.count().await.unwrap();
 	scan.click("#undo").await.unwrap();
 	let removed = scan.await_events("removed", 1).await.unwrap();
@@ -64,6 +63,7 @@ async fn keyboard_controls() {
 	scan.press(Key::Space).await.unwrap();
 	scan.state().await.unwrap().xpect_eq("paused");
 
+	scan.settle().await.unwrap();
 	let pages = scan.count().await.unwrap();
 	scan.press(Key::Backspace).await.unwrap();
 	scan.await_events("removed", 1).await.unwrap();

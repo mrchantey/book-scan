@@ -6,6 +6,6 @@ Run it with `just serve`, see the README.
 -->
 <HttpServer{host:[0,0,0,0]} {(Tls, CallOnReady)}>
 <Router>
-	<ServeBlobs prefix=""/>
+	<Route path="" {ServeBlobs}/>
 </Router>
 </HttpServer>

@@ -41,7 +41,7 @@ async fn settings_survive_reload() {
 async fn pages_survive_reload_until_cleared() {
 	let mut scan = BookScan::visit(FAST).await.unwrap();
 	scan.scan(3).await.unwrap();
-	scan.click("#stop").await.unwrap();
+	scan.stop().await.unwrap();
 	let pages = scan.count().await.unwrap();
 
 	scan.reload().await.unwrap();

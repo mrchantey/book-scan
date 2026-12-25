@@ -24,6 +24,11 @@ const EVENT_TYPES: &[&str] = &[
 	"cleared", "camera", "settings", "exported",
 ];
 
+/// Whether no photo is under way and every one taken shows in the gallery.
+const SETTLED: &str = "window.__bookscanInFlight === 0
+	&& [...window.__bookscanPages].every(id =>
+		document.querySelector(`#thumbs [data-id=\"${id}\"]`))";
+
 /// How long an expected event may take to arrive.
 const EVENT_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -179,6 +184,39 @@ impl BookScan {
 		self.await_events("captured", pages).await
 	}
 
+	/// Pause the scan, returning once it has [settled](Self::settle).
+	pub async fn pause(&self) -> Result {
+		self.page.click("#start").await?;
+		self.state().await?.xpect_eq("paused");
+		self.settle().await
+	}
+
+	/// Stop the scan, returning once it has [settled](Self::settle).
+	pub async fn stop(&self) -> Result {
+		self.page.click("#stop").await?;
+		self.state().await?.xpect_eq("idle");
+		self.settle().await
+	}
+
+	/// Wait until every photo already being taken is stored and in the gallery.
+	/// A photo under way as the scan pauses or stops is kept, so only from here
+	/// does the number of pages hold still.
+	pub async fn settle(&self) -> Result {
+		poll_ext::poll_async_with(
+			async || {
+				match self.page.evaluate(SETTLED).await?.as_bool()? {
+					true => ControlFlow::Break(()),
+					false => ControlFlow::Continue(()),
+				}
+				.xok()
+			},
+			EVENT_TIMEOUT,
+			poll_ext::DEFAULT_INTERVAL,
+		)
+		.await
+		.map_err(|err| bevyhow!("waiting for the last photo: {err}"))
+	}
+
 	/// The average colour of every stored page, oldest first, read back from
 	/// IndexedDB through the app's own store module.
 	pub async fn stored_colors(&self) -> Result<Vec<[u8; 3]>> {
@@ -245,17 +283,14 @@ pub fn page_of(color: [u8; 3]) -> Option<usize> {
 fn app_router() -> Result<impl Bundle> {
 	let dir = AbsPath::new(PathBuf::from(env!("CARGO_MANIFEST_DIR")))?;
 	(FsStore::new(dir), Router::default(), children![
-		ServeBlobs {
-			prefix: default(),
-			cache: default(),
-			write: false,
-		}
-		.into_snippet_bundle()
+		route::new("", ServeBlobs::default().into_snippet_bundle())
 	])
 		.xok()
 }
 
-/// Records every `bookscan:*` event into `window.__bookscan`.
+/// Records every `bookscan:*` event into `window.__bookscan`, and for
+/// [`BookScan::settle`] the photos under way, each capture beat ending in one
+/// `captured` or `skipped`, and the pages the gallery should show.
 fn recorder_script() -> String {
 	let types =
 		Value::new_list(EVENT_TYPES.iter().copied()).to_json_string();
@@ -264,7 +299,19 @@ fn recorder_script() -> String {
 		for (const type of {types}) {{
 			document.addEventListener('bookscan:' + type, ev =>
 				window.__bookscan.push({{ ...ev.detail, type, time: performance.now() }}));
-		}}"
+		}}
+		window.__bookscanInFlight = 0;
+		window.__bookscanPages = new Set();
+		const on = (type, func) =>
+			document.addEventListener('bookscan:' + type, ev => func(ev.detail));
+		on('beat', ({{ capture }}) => {{ if (capture) window.__bookscanInFlight += 1; }});
+		on('skipped', () => {{ window.__bookscanInFlight -= 1; }});
+		on('captured', ({{ id }}) => {{
+			window.__bookscanInFlight -= 1;
+			window.__bookscanPages.add(id);
+		}});
+		on('removed', ({{ id }}) => window.__bookscanPages.delete(id));
+		on('cleared', () => window.__bookscanPages.clear());"
 	)
 }
 

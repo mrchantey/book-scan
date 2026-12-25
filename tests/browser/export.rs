@@ -47,11 +47,17 @@ fn assert_zip(zip: Vec<u8>, pages: &[Vec<u8>], first: usize) {
 	}
 }
 
-/// Scan `pages` pages with `query` appended to [`FAST`], then stop.
+/// Scan with `query` appended to [`FAST`], then stop and undo down to exactly
+/// `pages` pages, since a beat may land before the stop does.
 async fn scanned(pages: usize, query: &str) -> BookScan {
 	let scan = BookScan::visit(&format!("{FAST}{query}")).await.unwrap();
 	scan.scan(pages).await.unwrap();
-	scan.click("#stop").await.unwrap();
+	scan.stop().await.unwrap();
+	let extra = scan.count().await.unwrap() - pages;
+	for undone in 1..=extra {
+		scan.click("#undo").await.unwrap();
+		scan.await_events("removed", undone).await.unwrap();
+	}
 	scan
 }
 
